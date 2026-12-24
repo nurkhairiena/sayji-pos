@@ -1,0 +1,77 @@
+<!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>SAYJI POS</title>
+<style>*{box-sizing:border-box}[hidden]{display:none!important}body{margin:0;background:#faf8ef;color:#26301a;font:16px/1.4 system-ui,sans-serif;padding:calc(12px + env(safe-area-inset-top)) 12px calc(24px + env(safe-area-inset-bottom));max-width:640px;margin:auto}
+h1,.top{background:#4d5e22;color:#fff8dc;border-radius:16px;padding:14px;font-size:1.2rem}.top{display:flex;justify-content:space-between;align-items:center}
+button,input,select{font:inherit;color:inherit;border:1px solid #ccc7ae;border-radius:12px;padding:12px;background:#fff}input,select{width:100%;margin:4px 0}
+button{font-weight:700}.on,.go{background:#4d5e22;color:#fff}.go{width:100%;margin:8px 0}.r{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0}.r>*{flex:1}.grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}.box{background:#fff;border:1px solid #e6e2cf;border-radius:16px;padding:12px;margin:10px 0;white-space:pre-line}</style></head><body>
+<form id="login"><h1>SAYJI POS</h1><input id="email" type="email" placeholder="Email" required><input id="pw" type="password" placeholder="Password" required><button class="go">Log masuk</button></form>
+<div id="app" hidden><div class="top"><b id="who"></b><button id="out">Keluar</button></div><div class="r" id="nav"></div><p id="msg" role="status"></p>
+<section id="jual"><div class="r" id="types"></div><div id="info"><input id="nama" placeholder="Nama customer"><input id="tel" type="tel" placeholder="No. telefon"><input id="alamat" placeholder="Alamat"><input id="untuk" type="datetime-local" aria-label="Tarikh dan masa"><input id="caj" type="number" min="0" step="0.5" placeholder="Caj delivery (RM)"></div>
+<div class="r" id="cats"></div><div class="grid" id="menu"></div><div id="cart"></div><input id="disk" type="number" min="0" step="0.5" placeholder="Diskaun (RM)"><select id="bayar" aria-label="Cara bayar"><option>QR</option><option>Cash</option></select><input id="terima" type="number" min="0" placeholder="Tunai diterima (RM)"><button class="go" id="save"></button></section>
+<section id="order" hidden></section><section id="lapor" hidden></section></div>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script>
+const sb=supabase.createClient("https://sonwuqvfepmckjsrowsc.supabase.co","sb_publishable_91rD9nX-cvgAKyz1GkYBjg__BGPcEhh");
+const $=i=>document.getElementById(i),rm=n=>"RM"+(+n).toFixed(2);
+const today=()=>new Date().toLocaleDateString("en-CA",{timeZone:"Asia/Kuala_Lumpur"});
+const pasta=today()<="2026-12-31"?40:55;
+const M={"Dumpling":[["Chicken 6pcs",12],["Beef 6pcs",15],["Mix 6pcs",13]],
+"Buttermilk":[["Chicken",15],["Beef",17],["Mix",16]],
+"Pan Mee":[["Chicken",15],["Beef",16],["Mix",15.5],["Basic",10]],
+"Pasta":[["Beef Lasagna",10],["Baked Macaroni",10],["Lasagna 8x8",pasta],["Cheese Macaroni 8x8",pasta]],
+"Add-on":[["Chili Oil 160ml",12],["Chili Oil 25ml",2],["Dumpling ayam 1pc",2],["Dumpling daging 1pc",2.5],["Extra noodle",5]],
+"Frozen 12pcs":[["Ayam",20],["Daging",25],["Mix",23],["Udang",25]],
+"Mini Katering":[],"Fiesta":[]};
+const sizes=[36,50,100],K={"Ayam":[65,90,170],"Daging":[85,115,225],"Udang":[85,115,225],"Ayam+Daging":[75,102,200],"Ayam+Udang":[78,105,205],"Daging+Udang":[85,115,225],"Mix Trio":[82,110,215]};
+for(const j in K)sizes.forEach((z,i)=>M["Mini Katering"].push([`${j} ${z}pcs`,K[j][i]]));
+const F={"Ayam":[570,900,1700],"Daging":[690,1100,2100],"Udang":[690,1100,2100],"Ayam+Daging":[630,1000,1900],"Ayam+Udang":[630,1000,1900],"Daging+Udang":[690,1100,2100],"Mix Trio":[650,1030,1980]};
+for(const j in F)[300,500,1000].forEach((z,i)=>M.Fiesta.push([`${j} ${z}pcs`,F[j][i]]));
+
+let me,cart={},cat="Dumpling",jenis="Walk-in",page="jual",busy=false,ac;
+const el=(t,x,f,c)=>{const e=document.createElement(t);e.textContent=x;if(f)e.onclick=f;if(c)e.className=c;return e};
+const num=i=>Math.max(0,+$(i).value||0);
+const total=()=>Math.max(0,Object.values(cart).reduce((s,x)=>s+x.p*x.q,0)+(jenis=="Delivery"?num("caj"):0)-num("disk"));
+const say=t=>$("msg").textContent=t;
+function add(k,p,d){const x=cart[k]||(cart[k]={p,q:0});x.q+=d;if(x.q<1)delete cart[k];draw()}
+const pick=(box,list,now,f)=>$(box).replaceChildren(...list.map(n=>el("button",n,()=>f(n),n==now?"on":"")));
+function draw(){
+pick("types",["Walk-in","Pickup","Delivery"],jenis,n=>{jenis=n;draw()});
+pick("cats",Object.keys(M),cat,n=>{cat=n;draw()});
+$("info").hidden=jenis=="Walk-in";$("alamat").hidden=$("caj").hidden=jenis!="Delivery";
+$("menu").replaceChildren(...M[cat].map(([n,p])=>el("button",n+" · "+rm(p),()=>add(cat=="Add-on"||cat=="Pasta"?n:cat+" "+n,p,1))));
+$("cart").replaceChildren(...Object.entries(cart).map(([k,x])=>{const r=el("div","",null,"box");r.append(el("div",`${x.q} x ${k} = ${rm(x.p*x.q)}`),el("button","− 1",()=>add(k,x.p,-1)));return r}));
+const t=total(),c=$("bayar").value=="Cash";$("terima").hidden=!c;
+$("save").textContent="Bayar "+rm(t)+(c&&num("terima")>t?" · Baki "+rm(num("terima")-t):"")}
+for(const i of ["caj","disk","terima","bayar"])$(i).oninput=draw;
+$("save").onclick=async()=>{const items=Object.entries(cart).map(([n,x])=>[n,x.q,x.p]),w=jenis=="Walk-in",v=i=>w?null:$(i).value.trim()||null;
+if(busy)return;if(!items.length)return say("Pilih menu dulu.");
+if(!w&&(!v("nama")||!v("tel")||!v("untuk")||(jenis=="Delivery"&&!v("alamat"))))return say("Lengkapkan maklumat customer.");
+if($("bayar").value=="Cash"&&num("terima")<total())return say("Tunai tak cukup.");
+busy=true;say("Menyimpan…");
+const {error}=await sb.from("orders").insert({jenis,nama:v("nama"),telefon:v("tel"),alamat:jenis=="Delivery"?v("alamat"):null,untuk:w?null:v("untuk")+":00+08:00",items,total:total(),bayar:$("bayar").value});
+busy=false;if(error)return say("Gagal simpan: "+error.message);
+cart={};for(const i of ["nama","tel","alamat","untuk","caj","disk","terima"])$(i).value="";draw();say("Order disimpan ✔")};
+const when=d=>new Date(d).toLocaleString("ms-MY",{timeZone:"Asia/Kuala_Lumpur",day:"numeric",month:"short",hour:"numeric",minute:"2-digit"});
+const card=o=>`#${o.id} · ${o.jenis} · ${when(o.untuk||o.dibuat)}\n${[o.nama,o.telefon,o.alamat].filter(Boolean).join("\n")}\n${o.items.map(i=>i[1]+" x "+i[0]).join("\n")}\n${rm(o.total)} (${o.bayar})`;
+async function orders(){const {data,error}=await sb.from("orders").select("*").neq("status","selesai").order("dibuat");
+if(error)return say(error.message);
+$("order").replaceChildren(...data.map(o=>{const b=el("div",card(o),null,"box");b.append(el("button",o.status=="aktif"?"Tanda siap":"Dah diserahkan",async()=>{const r=await sb.from("orders").update({status:o.status=="aktif"?"siap":"selesai"}).eq("id",o.id);if(r.error)say(r.error.message);orders()},"go"));return b}));
+if(!data.length)$("order").textContent="Tiada order."}
+async function lapor(){const {data,error}=await sb.from("orders").select("*").gte("dibuat",today()+"T00:00:00+08:00").order("dibuat",{ascending:false});
+if(error)return say(error.message);const s=m=>data.filter(o=>!m||o.bayar==m).reduce((a,o)=>a+ +o.total,0);
+$("lapor").replaceChildren(el("div",`Hari ini: ${data.length} order\nQR ${rm(s("QR"))}\nCash ${rm(s("Cash"))}\nJumlah ${rm(s())}`,null,"box"),...data.map(o=>el("div",card(o),null,"box")))}
+const names={jual:"Jual",order:"Order",lapor:"Laporan"};
+function go(p){page=p;say("");for(const k in names)$(k).hidden=k!=p;
+$("nav").replaceChildren(...Object.keys(names).filter(k=>k!="lapor"||me.role=="admin").map(k=>el("button",names[k],()=>go(k),k==p?"on":"")));
+if(p=="order")orders();if(p=="lapor")lapor()}
+function beep(){if(!ac)return;const o=ac.createOscillator();o.connect(ac.destination);o.frequency.value=988;o.start();o.stop(ac.currentTime+.4)}
+document.addEventListener("click",()=>{ac=ac||new(window.AudioContext||window.webkitAudioContext)();ac.resume()});
+async function start(){const {data:{session}}=await sb.auth.getSession();if(!session)return;
+const {data,error}=await sb.from("profiles").select("*").eq("id",session.user.id).single();
+if(error){await sb.auth.signOut();return alert("Akaun ini belum didaftarkan sebagai staff.")}
+me=data;$("login").hidden=true;$("app").hidden=false;$("who").textContent=me.nama+" ("+me.role+")";draw();go("jual");
+sb.channel("o").on("postgres_changes",{event:"*",schema:"public",table:"orders"},p=>{if(p.eventType=="INSERT"){beep();say("🔔 Order baru masuk")}if(page=="order")orders()}).subscribe()}
+$("login").onsubmit=async e=>{e.preventDefault();const {error}=await sb.auth.signInWithPassword({email:$("email").value.trim(),password:$("pw").value});if(error)return alert("Email atau password salah.");start()};
+$("out").onclick=async()=>{await sb.auth.signOut();location.reload()};
+document.addEventListener("visibilitychange",()=>{if(!document.hidden&&me&&page=="order")orders()});
+start();
+</script></body></html>

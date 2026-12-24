@@ -81,7 +81,9 @@ const when=d=>new Date(d).toLocaleString("ms-MY",{timeZone:"Asia/Kuala_Lumpur",d
 const card=o=>`#${o.id} · ${o.jenis} · ${when(o.untuk||o.dibuat)}\n${[o.nama,o.telefon,o.alamat].filter(Boolean).join("\n")}\n${o.items.map(i=>i[1]+" x "+i[0]).join("\n")}\n${rm(o.total)} (${o.bayar})`;
 async function orders(){const {data,error}=await sb.from("orders").select("*").neq("status","selesai").neq("status","void").order("dibuat");
 if(error)return say(error.message);
-$("order").replaceChildren(...data.map(o=>{const b=el("div",card(o),null,"box");b.append(el("button",o.status=="aktif"?"Tanda siap":"Dah diserahkan",async()=>{const r=await sb.from("orders").update({status:o.status=="aktif"?"siap":"selesai"}).eq("id",o.id);if(r.error)say(r.error.message);orders()},"go"));return b}));
+const masa=o=>Date.parse(o.untuk||o.dibuat),tgl=o=>new Date(masa(o)).toLocaleDateString("ms-MY",{timeZone:"Asia/Kuala_Lumpur",weekday:"long",day:"numeric",month:"short"});
+data.sort((a,b)=>masa(a)-masa(b));let lepas="";
+$("order").replaceChildren(...data.flatMap(o=>{const k=tgl(o),kepala=k!=lepas?[el("h2",k)]:[];lepas=k;const b=el("div",card(o),null,"box");b.append(el("button",o.status=="aktif"?"Tanda siap":"Dah diserahkan",async()=>{const r=await sb.from("orders").update({status:o.status=="aktif"?"siap":"selesai"}).eq("id",o.id);if(r.error)say(r.error.message);orders()},"go"));return [...kepala,b]}));
 if(!data.length)$("order").textContent="Tiada order."}
 let lv="Jualan",tarikh=null,hingga=null,pg="utama";
 const hari=(d,n)=>new Date(Date.parse(d+"T12:00:00+08:00")+n*864e5).toISOString().slice(0,10);

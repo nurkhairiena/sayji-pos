@@ -97,15 +97,15 @@ for(let i=0;;i+=1000){const {data,error}=await sb.from("orders").select("*").gte
 const pilih=admin?all.filter(o=>src=="Event"?!!o.event:!o.event):all;
 const asal=el("div","",null,"r");asal.append(...["Kedai","Event"].map(n=>el("button","Jualan "+n.toLowerCase(),()=>{src=n;lapor()},n==src?"on":"")));
 const data=pilih.filter(o=>o.status!="void"),vd=pilih.filter(o=>o.status=="void"),s=m=>data.filter(o=>!m||o.bayar==m).reduce((a,o)=>a+ +o.total,0);
+const tabs=el("div","",null,"r");tabs.append(...["Jualan","Void"].map(n=>el("button",n+" ("+(n=="Void"?vd:data).length+")",()=>{lv=n;lapor()},n==lv?"on":"")));
 const top=[];if(admin){const r=el("div","",null,"tk");
 const medan=(label,val,f)=>{const l=el("label",label),p=el("input","");p.type="date";p.value=val;p.max=today();p.onchange=()=>{if(p.value){f(p.value>today()?today():p.value);lapor()}};l.append(p);return l};
 r.append(medan("Dari",d,v=>{tarikh=v;hingga=e<v?v:e}),medan("Hingga",e,v=>{hingga=v;tarikh=d>v?v:d}));
-const tabs=el("div","",null,"r");tabs.append(...["Jualan","Void"].map(n=>el("button",n+" ("+(n=="Void"?vd:data).length+")",()=>{lv=n;lapor()},n==lv?"on":"")));
 const box=el("div",lv=="Void"?`${julat}\nJumlah void: ${rm(vd.reduce((a,o)=>a+ +o.total,0))}`:`${julat}: ${data.length} order\nQR ${rm(s("QR"))}\nCash ${rm(s("Cash"))}\nJumlah ${rm(s())}`,null,"box");
 if(pg=="tarikh"){$("lapor").replaceChildren(el("button","‹ Balik ke laporan",()=>{pg="utama";lapor()}),el("h2","Pilih tarikh"),asal,r,box,el("button","⬇️ Download Excel / Sheets",()=>csv(pilih,src.toLowerCase()+"-"+(d==e?d:d+"_"+e)),"go"));return}
-top.push(el("button","📅 "+(julat==today()?"Hari ini":julat)+" · Tukar tarikh",()=>{pg="tarikh";lapor()},"go"),asal,tabs,box,el("h2","Senarai order"))}
-const v=admin&&lv=="Void";
-top.push(...(v?vd:data).map(o=>{const c=el("div",card(o),null,"box");if(!v){butang(c,o);if(admin)c.append(el("button","Void order",async()=>{if(!confirm("Void order #"+o.id+"? Tak boleh undur."))return;const r=await sb.from("orders").update({status:"void"}).eq("id",o.id);if(r.error)say(r.error.message);lapor()},"go"))}return c}));
+top.push(el("button","📅 "+(julat==today()?"Hari ini":julat)+" · Tukar tarikh",()=>{pg="tarikh";lapor()},"go"),asal,tabs,box,el("h2","Senarai order"))}else top.push(tabs)
+const v=lv=="Void";
+top.push(...(v?vd:data).map(o=>{const c=el("div",card(o),null,"box");if(!v){butang(c,o);c.append(el("button","Void order",async()=>{if(!confirm("Void order #"+o.id+"? Tak boleh undur."))return;const r=await sb.from("orders").update({status:"void"}).eq("id",o.id).select("id");if(r.error)say(r.error.message);else if(!r.data.length)say("Tak dapat void: akaun ini tiada kebenaran.");lapor()},"go"))}return c}));
 $("lapor").replaceChildren(...top)}
 const KEDAI=["SAYJI RTC Napoh","Sulung Dream Empire","SSM 202303250479 (AS0469882-D)","WhatsApp 019-488 3940"];
 const lines=o=>[`Resit #${o.id}`,o.event,when(o.dibuat),o.jenis,o.nama,o.telefon,o.alamat,o.untuk&&"Untuk: "+when(o.untuk),"--------------------------",...o.items.map(i=>`${i[1]} x ${i[0]}  ${rm(i[1]*i[2])}`),"--------------------------",`JUMLAH ${rm(o.total)}`,`Bayaran: ${o.bayar}`,o.cop!=null&&`Point terkumpul: ${o.cop}`].filter(Boolean);

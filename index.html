@@ -83,22 +83,19 @@ async function orders(){const {data,error}=await sb.from("orders").select("*").n
 if(error)return say(error.message);
 $("order").replaceChildren(...data.map(o=>{const b=el("div",card(o),null,"box");b.append(el("button",o.status=="aktif"?"Tanda siap":"Dah diserahkan",async()=>{const r=await sb.from("orders").update({status:o.status=="aktif"?"siap":"selesai"}).eq("id",o.id);if(r.error)say(r.error.message);orders()},"go"));return b}));
 if(!data.length)$("order").textContent="Tiada order."}
-let lv="Jualan",tarikh=null;
+let lv="Jualan",tarikh=null,hingga=null;
 const hari=(d,n)=>new Date(Date.parse(d+"T12:00:00+08:00")+n*864e5).toISOString().slice(0,10);
 function csv(all,d){const q=v=>{let s=String(v??"");if(/^[=+\-@\t\r]/.test(s))s="'"+s;return'"'+s.replace(/"/g,'""')+'"'};
 const rows=[["No","Tarikh","Jenis","Nama","Telefon","Alamat","Item","Jumlah (RM)","Bayaran","Status"],...all.map(o=>[o.id,when(o.dibuat),o.jenis,o.nama,o.telefon,o.alamat,o.items.map(i=>i[1]+" x "+i[0]).join("; "),(+o.total).toFixed(2),o.bayar,o.status])];
 const a=document.createElement("a");a.href=URL.createObjectURL(new Blob(["\ufeff"+rows.map(r=>r.map(q).join(",")).join("\r\n")],{type:"text/csv"}));a.download=`jualan-sayji-${d}.csv`;a.click()}
-async function bulanan(m){if(!m)return say("Pilih bulan dulu.");const [y,b]=m.split("-").map(Number),next=b==12?(y+1)+"-01":y+"-"+String(b+1).padStart(2,"0"),all=[];say("Menyediakan fail…");
-for(let i=0;;i+=1000){const {data,error}=await sb.from("orders").select("*").gte("dibuat",m+"-01T00:00:00+08:00").lt("dibuat",next+"-01T00:00:00+08:00").order("id").range(i,i+999);if(error)return say(error.message);all.push(...data);if(data.length<1000)break}
-if(!all.length)return say("Tiada order bulan tu.");csv(all,m);say("Fail sedia ✔")}
-async function lapor(){const admin=me.role=="admin",d=admin&&tarikh||today();
-const {data:all,error}=await sb.from("orders").select("*").gte("dibuat",d+"T00:00:00+08:00").lt("dibuat",hari(d,1)+"T00:00:00+08:00").order("dibuat",{ascending:false});
-if(error)return say(error.message);
+async function lapor(){const admin=me.role=="admin",d=admin&&tarikh||today(),e=admin&&hingga||d,julat=d==e?d:d+" hingga "+e,all=[];
+for(let i=0;;i+=1000){const {data,error}=await sb.from("orders").select("*").gte("dibuat",d+"T00:00:00+08:00").lt("dibuat",hari(e,1)+"T00:00:00+08:00").order("dibuat",{ascending:false}).range(i,i+999);if(error)return say(error.message);all.push(...data);if(data.length<1000)break}
 const data=all.filter(o=>o.status!="void"),vd=all.filter(o=>o.status=="void"),s=m=>data.filter(o=>!m||o.bayar==m).reduce((a,o)=>a+ +o.total,0);
-const top=[];if(admin){const r=el("div","",null,"r");r.append(...[["Hari ini",today()],["Semalam",hari(today(),-1)]].map(([n,v])=>el("button",n,()=>{tarikh=v;lapor()},v==d?"on":"")));
-const p=el("input","");p.type="date";p.value=d;p.setAttribute("aria-label","Pilih tarikh");p.onchange=()=>{tarikh=p.value;lapor()};
+const top=[];if(admin){const r=el("div","",null,"r");
+const medan=(label,val,f)=>{const l=el("label",label),p=el("input","");p.type="date";p.value=val;p.onchange=()=>{if(p.value){f(p.value);lapor()}};l.append(p);return l};
+r.append(medan("Dari",d,v=>{tarikh=v;hingga=e<v?v:e}),medan("Hingga",e,v=>{hingga=v;tarikh=d>v?v:d}));
 const tabs=el("div","",null,"r");tabs.append(...["Jualan","Void"].map(n=>el("button",n+" ("+(n=="Void"?vd:data).length+")",()=>{lv=n;lapor()},n==lv?"on":"")));
-top.push(r,p,tabs,el("div",lv=="Void"?`${d}\nJumlah void: ${rm(vd.reduce((a,o)=>a+ +o.total,0))}`:`${d}: ${data.length} order\nQR ${rm(s("QR"))}\nCash ${rm(s("Cash"))}\nJumlah ${rm(s())}`,null,"box"),el("button","⬇️ Download Excel / Sheets",()=>csv(all,d),"go"));const bl=el("input","");bl.type="month";bl.value=d.slice(0,7);bl.setAttribute("aria-label","Pilih bulan");top.push(el("h2","Download sebulan"),bl,el("button","⬇️ Download sebulan",()=>bulanan(bl.value),"go"),el("h2","Senarai order"))}
+top.push(r,tabs,el("div",lv=="Void"?`${julat}\nJumlah void: ${rm(vd.reduce((a,o)=>a+ +o.total,0))}`:`${julat}: ${data.length} order\nQR ${rm(s("QR"))}\nCash ${rm(s("Cash"))}\nJumlah ${rm(s())}`,null,"box"),el("button","⬇️ Download Excel / Sheets",()=>csv(all,d==e?d:d+"_"+e),"go"));top.push(el("h2","Senarai order"))}
 const v=admin&&lv=="Void";
 top.push(...(v?vd:data).map(o=>{const c=el("div",card(o),null,"box");if(!v){butang(c,o);if(admin)c.append(el("button","Void order",async()=>{if(!confirm("Void order #"+o.id+"? Tak boleh undur."))return;const r=await sb.from("orders").update({status:"void"}).eq("id",o.id);if(r.error)say(r.error.message);lapor()},"go"))}return c}));
 $("lapor").replaceChildren(...top)}
